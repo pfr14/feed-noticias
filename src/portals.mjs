@@ -5,11 +5,11 @@ export const PORTALS = [
   {
     name: 'BVC Noticias',
     slug: 'bvc-noticias',
-    url: 'https://bvcnoticias.com.ar/category/local/',
+    url: 'https://bvcnoticias.com.ar/category/noticias/',
     type: 'wp-api',
     wpApiBase: 'https://bvcnoticias.com.ar/wp-json/wp/v2',
-    categoryId: 47,
-    categorySlug: 'local',
+    categoryId: 1,
+    categorySlug: 'noticias',
   },
   {
     name: 'BHInfo',
