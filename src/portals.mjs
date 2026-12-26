@@ -49,7 +49,9 @@ export const PORTALS = [
   {
     name: 'La Brújula 24',
     slug: 'la-brujula-24',
-    url: 'https://www.labrujula24.com/latest-news/',
+    url: 'https://www.labrujula24.com/',
+    feedUrl: 'https://www.labrujula24.com/feed/',
+    bodySelector: '#mvp-content-main',
     type: 'wp-api',
     wpApiBase: 'https://www.labrujula24.com/wp-json/wp/v2',
   },

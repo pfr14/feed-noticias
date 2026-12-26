@@ -48,6 +48,7 @@ async function main() {
     const portalCache = cache[portal.slug] || {};
     let items = [];
     let status = 'ok';
+    let errorNote = '';
 
     try {
       console.log(`-> Fetching ${portal.name} (${portal.type})...`);
@@ -73,6 +74,7 @@ async function main() {
       );
     } catch (err) {
       status = 'cache';
+      errorNote = err.message;
       console.error(`   ERROR scraping ${portal.name}: ${err.message}`);
       // Fall back to cached items so Make never gets an empty/broken XML
       nextCache[portal.slug] = portalCache;
@@ -101,6 +103,7 @@ async function main() {
       slug: portal.slug,
       url: portal.url,
       status,
+      errorNote,
       count: items.length,
       latestTitle: sorted[0]?.title || '',
     });

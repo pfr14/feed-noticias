@@ -50,7 +50,82 @@ function pickBestWpImage(post, contentHtml) {
   return '';
 }
 
-async function scrapeWordPressApi(portal) {
+async function scrapeWpFeedFallback(portal, portalCache = {}) {
+  const xml = await fetchText(portal.feedUrl);
+  const $ = cheerio.load(xml, { xmlMode: true });
+
+  const entries = [];
+  $('item').each((_, el) => {
+    const $item = $(el);
+    const link = $item.find('link').first().text().trim();
+    const title = decodeHtmlText(decodeHtmlText($item.find('title').first().text()));
+    const pubDate = $item.find('pubDate').first().text().trim();
+    const descHtml = $item.find('description').first().text();
+    const contentEncoded = $item.find('content\\:encoded').first().text();
+    let feedImage =
+      $item.find('enclosure').first().attr('url') ||
+      $item.find('media\\:content').first().attr('url') ||
+      '';
+    if (!feedImage && descHtml) {
+      const $d = cheerio.load(descHtml);
+      feedImage = $d('img').first().attr('src') || '';
+    }
+    if (link && title) {
+      entries.push({ link, title, pubDate, descHtml, contentEncoded, feedImage });
+    }
+  });
+
+  const items = [];
+  for (const entry of entries.slice(0, MAX_ITEMS_PER_FEED)) {
+    const cached = portalCache[entry.link];
+    if (cached && cached.contentText && cached.contentText.length > 200 && cached.image) {
+      items.push({ ...cached, author: portal.name });
+      continue;
+    }
+
+    let contentText = '';
+    let image = normalizeUrl(entry.feedImage, entry.link);
+    let pubDate = toValidIsoDate(entry.pubDate);
+
+    // Try fetching full article page if feed only has a short excerpt
+    if (!entry.contentEncoded) {
+      try {
+        const html = await fetchText(entry.link, { retries: 1 });
+        const $a = cheerio.load(html);
+        if (!image) {
+          image = normalizeUrl($a('meta[property="og:image"]').attr('content') || '', entry.link);
+        }
+        const sel = portal.bodySelector || '.entry-content';
+        const bodyEl = $a(sel).first().length ? $a(sel).first() : $a('.entry-content, article').first();
+        const paragraphs = htmlToCleanParagraphs(bodyEl.html() || '');
+        if (paragraphs.length > 0) {
+          contentText = paragraphsToPlainText(paragraphs);
+        }
+      } catch (err) {
+        console.warn(`  [${portal.name}] Feed article HTML fallback skipped (${entry.link}): ${err.message}`);
+      }
+    }
+
+    if (!contentText) {
+      const fallbackHtml = entry.contentEncoded || entry.descHtml || '';
+      contentText = paragraphsToPlainText(htmlToCleanParagraphs(fallbackHtml)) || entry.title;
+    }
+
+    items.push({
+      title: entry.title,
+      link: entry.link,
+      pubDate,
+      image,
+      author: portal.name,
+      contentText,
+      excerpt: paragraphsToPlainText(htmlToCleanParagraphs(entry.descHtml || '')).slice(0, 280),
+    });
+  }
+
+  return items;
+}
+
+async function scrapeWordPressApi(portal, portalCache = {}) {
   const params = new URLSearchParams({
     per_page: String(MAX_ITEMS_PER_FEED),
     _embed: 'wp:featuredmedia',
@@ -62,7 +137,17 @@ async function scrapeWordPressApi(portal) {
   }
 
   const endpoint = `${portal.wpApiBase}/posts?${params.toString()}`;
-  const posts = await fetchJson(endpoint);
+  let posts;
+  try {
+    posts = await fetchJson(endpoint);
+  } catch (apiErr) {
+    if (portal.feedUrl) {
+      console.warn(`  [${portal.name}] WP API failed (${apiErr.message}), trying official RSS feed fallback...`);
+      return scrapeWpFeedFallback(portal, portalCache);
+    }
+    throw apiErr;
+  }
+
   if (!Array.isArray(posts)) {
     throw new Error(`Unexpected WP API response for ${portal.name}`);
   }
@@ -437,7 +522,7 @@ async function scrapeCanalSiete(portal, portalCache) {
 export async function scrapePortal(portal, portalCache = {}) {
   switch (portal.type) {
     case 'wp-api':
-      return scrapeWordPressApi(portal);
+      return scrapeWordPressApi(portal, portalCache);
     case 'bhinfo':
       return scrapeBHInfo(portal, portalCache);
     case 'lanueva':

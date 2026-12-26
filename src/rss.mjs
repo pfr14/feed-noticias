@@ -86,7 +86,7 @@ export function buildIndexHtml({ results, combinedCount, updatedAt }) {
       const statusBadge =
         r.status === 'ok'
           ? '<span class="badge ok">OK</span>'
-          : '<span class="badge warn">Cache</span>';
+          : `<span class="badge warn" title="${escapeXml(r.errorNote || '')}">Cache</span>${r.errorNote ? `<br><small style="color:#f59e0b">${escapeXml(r.errorNote.slice(0, 60))}</small>` : ''}`;
       const latestTitle = r.latestTitle ? escapeXml(r.latestTitle) : 'Sin artículos';
       return `      <tr>
         <td><strong>${escapeXml(r.name)}</strong><br><small><a href="${escapeXml(r.url)}" target="_blank" rel="noopener">${escapeXml(r.url)}</a></small></td>
